@@ -13,8 +13,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Temini",
-  description: "Temini AI Application",
+  title: "Temini - A Personalise AI Chat Bot",
+  description: "Temini is a Personalise AI Chat Bot",
   icons: {
     icon: [
       { url: "/favicon.ico", sizes: "any" },

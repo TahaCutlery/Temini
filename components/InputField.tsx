@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useRef, useEffect } from "react";
+import SvgIcon from "./SvgIcon";
 
 export interface InputFieldProps {
   prompt?: string;
@@ -285,26 +286,3 @@ export default function InputField({
   );
 }
 
-function SvgIcon({
-  src,
-  className = "w-5 h-5",
-  color = "bg-neutral-700 dark:bg-neutral-200",
-}: {
-  src: string;
-  className?: string;
-  color?: string;
-}) {
-  return (
-    <span
-      className={`inline-block shrink-0 ${className} ${color}`}
-      style={{
-        maskImage: `url("${src}")`,
-        WebkitMaskImage: `url("${src}")`,
-        maskSize: "contain",
-        maskRepeat: "no-repeat",
-        maskPosition: "center",
-      }}
-      aria-hidden="true"
-    />
-  );
-}

@@ -2,6 +2,8 @@
 
 import React, { useState } from "react";
 import Image from "next/image";
+import Link from "next/link";
+import SvgIcon from "./SvgIcon";
 
 export interface ChatItem {
   id: string;
@@ -16,6 +18,7 @@ export interface SideBarProps {
   onNewChat?: () => void;
   onDeleteChat?: (id: string) => void;
   initialCollapsed?: boolean;
+  userName?: string;
 }
 
 export default function SideBar({
@@ -25,6 +28,7 @@ export default function SideBar({
   onNewChat,
   onDeleteChat,
   initialCollapsed = false,
+  userName = "User",
 }: SideBarProps) {
   const [isCollapsed, setIsCollapsed] = useState(initialCollapsed);
   const [internalActiveId, setInternalActiveId] = useState<string>("1");
@@ -176,16 +180,22 @@ export default function SideBar({
                   <>
                     <span className="flex-1 truncate pr-6">{chat.title}</span>
 
-                    {/* Delete chat button (shows on hover) */}
+                    {/* Delete chat button (shows on hover or when active) */}
                     <button
+                      type="button"
                       onClick={(e) => handleDeleteChat(e, chat.id)}
-                      className="absolute right-2 p-1 rounded-full opacity-0 group-hover:opacity-100 hover:bg-black/10 dark:hover:bg-white/10 transition-opacity cursor-pointer"
+                      className={`absolute right-2 p-1.5 rounded-full transition-all cursor-pointer hover:bg-red-500/10 dark:hover:bg-red-500/20 group/del ${
+                        isActive
+                          ? "opacity-80 hover:opacity-100"
+                          : "opacity-0 group-hover:opacity-100"
+                      }`}
                       title="Delete chat"
+                      aria-label="Delete chat"
                     >
                       <SvgIcon
                         src="/trash.svg"
                         className="w-3.5 h-3.5"
-                        color="bg-neutral-400 dark:bg-neutral-400 hover:bg-red-500 dark:hover:bg-red-400"
+                        color="bg-neutral-500 dark:bg-neutral-400 group-hover/del:bg-red-600 dark:group-hover/del:bg-red-400"
                       />
                     </button>
                   </>
@@ -212,55 +222,33 @@ export default function SideBar({
           iconSrc="/settings.svg"
           label="Settings"
           isCollapsed={isCollapsed}
+          href="/account"
         />
 
         {/* User Profile item */}
-        <div
+        <Link
+          href="/account"
           className={`flex items-center gap-3 p-2 rounded-xl hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer transition-colors ${
             isCollapsed ? "justify-center" : ""
           }`}
-          title="User Account"
+          title="User Account Settings"
         >
           <div className="w-7 h-7 rounded-full bg-linear-to-tr from-blue-500 to-indigo-600 flex items-center justify-center text-white text-xs font-semibold shrink-0">
-            U
+            {userName.charAt(0).toUpperCase() || "U"}
           </div>
           {!isCollapsed && (
             <div className="flex flex-col truncate">
               <span className="text-xs font-medium text-neutral-800 dark:text-neutral-200 truncate">
-                User
+                {userName}
               </span>
               <span className="text-[10px] text-neutral-500 dark:text-neutral-400 truncate">
                 Free Plan
               </span>
             </div>
           )}
-        </div>
+        </Link>
       </div>
     </aside>
-  );
-}
-
-function SvgIcon({
-  src,
-  className = "w-5 h-5",
-  color = "bg-neutral-700 dark:bg-neutral-200",
-}: {
-  src: string;
-  className?: string;
-  color?: string;
-}) {
-  return (
-    <span
-      className={`inline-block shrink-0 ${className} ${color}`}
-      style={{
-        maskImage: `url("${src}")`,
-        WebkitMaskImage: `url("${src}")`,
-        maskSize: "contain",
-        maskRepeat: "no-repeat",
-        maskPosition: "center",
-      }}
-      aria-hidden="true"
-    />
   );
 }
 
@@ -268,24 +256,39 @@ function FooterItem({
   iconSrc,
   label,
   isCollapsed,
+  href,
 }: {
   iconSrc: string;
   label: string;
   isCollapsed: boolean;
+  href?: string;
 }) {
-  return (
-    <button
-      className={`flex items-center gap-3 w-full p-2.5 rounded-full text-xs font-medium text-neutral-600 dark:text-neutral-300 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer group ${
-        isCollapsed ? "justify-center" : ""
-      }`}
-      title={label}
-    >
+  const content = (
+    <>
       <SvgIcon
         src={iconSrc}
         className="w-4 h-4"
         color="bg-neutral-600 dark:bg-neutral-300 group-hover:bg-neutral-900 dark:group-hover:bg-white"
       />
       {!isCollapsed && <span className="truncate">{label}</span>}
+    </>
+  );
+
+  const className = `flex items-center gap-3 w-full p-2.5 rounded-full text-xs font-medium text-neutral-600 dark:text-neutral-300 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer group ${
+    isCollapsed ? "justify-center" : ""
+  }`;
+
+  if (href) {
+    return (
+      <Link href={href} className={className} title={label}>
+        {content}
+      </Link>
+    );
+  }
+
+  return (
+    <button className={className} title={label}>
+      {content}
     </button>
   );
 }
