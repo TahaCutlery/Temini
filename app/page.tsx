@@ -131,11 +131,15 @@ export default function Home() {
               id?: string;
               role: "user" | "AI";
               content: string;
+              imageUrl?: string;
+              modelName?: string;
               timestamp?: string;
             }) => ({
               id: m.id || String(Date.now()),
               role: m.role,
               content: m.content,
+              imageUrl: m.imageUrl,
+              modelName: m.modelName,
               timestamp: m.timestamp ? new Date(m.timestamp) : new Date(),
             })
           );
@@ -160,6 +164,8 @@ export default function Home() {
                 _id?: string;
                 role: "user" | "AI";
                 content: string;
+                imageUrl?: string;
+                modelName?: string;
                 timestamp?: string;
               },
               idx: number
@@ -167,6 +173,8 @@ export default function Home() {
               id: m._id || `${id}-${idx}`,
               role: m.role,
               content: m.content,
+              imageUrl: m.imageUrl,
+              modelName: m.modelName,
               timestamp: m.timestamp ? new Date(m.timestamp) : new Date(),
             })
           );

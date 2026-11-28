@@ -8,7 +8,15 @@ const messageSchema = new Schema({
     },
     content: {
         type: String,
-        required: true
+        default: ""
+    },
+    imageUrl: {
+        type: String,
+        required: false
+    },
+    modelName: {
+        type: String,
+        required: false
     },
     timestamp: {
         type: Date,

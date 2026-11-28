@@ -26,45 +26,84 @@ export interface NavbarProps {
   hasActiveChat?: boolean;
 }
 
-const AVAILABLE_MODELS: ModelOption[] = [
+export const AVAILABLE_MODELS: ModelOption[] = [
   {
-    id: "gemini-2.5-flash",
-    name: "Temini 2.5 Flash",
+    id: "gemini-3.8-flash",
+    name: "Temini 3.8 Flash",
     description: "Fast, intelligent, everyday reasoning",
     badge: "Default",
   },
   {
-    id: "gemini-2.5-pro",
-    name: "Temini 2.5 Pro",
+    id: "gemini-3.1-pro-preview",
+    name: "Temini 3.1 Pro",
     description: "Complex reasoning, coding & analysis",
     badge: "Pro",
   },
   {
-    id: "gemini-4-hydrogen",
-    name: "Temini Hydrogen",
-    description: "Advanced experimental AI intelligence",
-    badge: "Experimental",
+    id: "gemini-3.5-flash",
+    name: "Temini 3.5 Flash",
+    description: "Ultra-fast response with high efficiency",
+    badge: "Speed",
   },
 ];
+
+export function getModelDisplayName(modelId?: string): string {
+  if (!modelId) return "Temini 3.8 Flash";
+
+  const found = AVAILABLE_MODELS.find((m) => m.id === modelId);
+
+  if (found) return found.name;
+
+  if (modelId === "gemini-3.1-pro-preview" || modelId === "gemini-3.1-pro") {
+    return "Temini 3.1 Pro";
+  }
+
+  if (modelId === "gemini-3.5-flash") {
+    return "Temini 3.5 Flash";
+  }
+
+  if (modelId === "gemini-3.5-flash-lite") {
+    return "Temini 3.5 Lite";
+  }
+
+  if (modelId.startsWith("gemini-")) {
+    return modelId
+      .replace("gemini-", "Temini ")
+      .replace(/-/g, " ")
+      .replace(/\b\w/g, (c) => c.toUpperCase());
+  }
+  return modelId;
+}
+
+function applyTheme(isDark: boolean) {
+  const root = document.documentElement;
+  if (isDark) {
+    root.classList.add("dark");
+    root.setAttribute("data-theme", "dark");
+  } else {
+    root.classList.remove("dark");
+    root.setAttribute("data-theme", "light");
+  }
+}
 
 function useIsDarkMode() {
   return useSyncExternalStore(
     (callback) => {
-      if (typeof window === "undefined") return () => {};
+      if (typeof window === "undefined") return () => { };
+      window.addEventListener("themechange", callback);
+      window.addEventListener("storage", callback);
       const media = window.matchMedia("(prefers-color-scheme: dark)");
       media.addEventListener("change", callback);
-      window.addEventListener("themechange", callback);
       return () => {
-        media.removeEventListener("change", callback);
         window.removeEventListener("themechange", callback);
+        window.removeEventListener("storage", callback);
+        media.removeEventListener("change", callback);
       };
     },
     () => {
       if (typeof window === "undefined") return false;
-      return (
-        document.documentElement.classList.contains("dark") ||
-        window.matchMedia("(prefers-color-scheme: dark)").matches
-      );
+      const root = document.documentElement;
+      return root.classList.contains("dark") || root.getAttribute("data-theme") === "dark";
     },
     () => false
   );
@@ -77,7 +116,7 @@ export default function Navbar({
   userEmail = "user@example.com",
   userId,
   isGuest,
-  currentModel = "gemini-2.5-flash",
+  currentModel = "gemini-3.8-flash",
   onModelChange,
   onNewChat,
   onDeleteChat,
@@ -136,10 +175,27 @@ export default function Navbar({
     };
   }, [isGuest, userId]);
 
+  // Initialize and synchronize theme preference with system and storage
+  useEffect(() => {
+    try {
+      const storedTheme = localStorage.getItem("theme");
+      const systemDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+      const isDark = storedTheme === "dark" || (!storedTheme && systemDark);
+      applyTheme(isDark);
+      window.dispatchEvent(new Event("themechange"));
+    } catch {}
+  }, []);
+
   // Toggle Dark Mode
   const toggleDarkMode = () => {
-    const html = document.documentElement;
-    html.classList.toggle("dark");
+    const root = document.documentElement;
+    const isCurrentlyDark =
+      root.classList.contains("dark") || root.getAttribute("data-theme") === "dark";
+    const nextTheme = isCurrentlyDark ? "light" : "dark";
+    applyTheme(nextTheme === "dark");
+    try {
+      localStorage.setItem("theme", nextTheme);
+    } catch {}
     window.dispatchEvent(new Event("themechange"));
   };
 
@@ -205,9 +261,8 @@ export default function Navbar({
             </span>
             <SvgIcon
               src="/chevron-down.svg"
-              className={`w-3.5 h-3.5 transition-transform duration-200 ${
-                isModelDropdownOpen ? "rotate-180" : ""
-              }`}
+              className={`w-3.5 h-3.5 transition-transform duration-200 ${isModelDropdownOpen ? "rotate-180" : ""
+                }`}
               color="bg-neutral-500 dark:bg-neutral-400 group-hover:bg-neutral-800 dark:group-hover:bg-white"
             />
           </button>
@@ -226,21 +281,19 @@ export default function Navbar({
                       key={model.id}
                       type="button"
                       onClick={() => handleSelectModel(model.id)}
-                      className={`flex flex-col w-full p-2.5 rounded-xl text-left transition-colors cursor-pointer ${
-                        isCurrent
+                      className={`flex flex-col w-full p-2.5 rounded-xl text-left transition-colors cursor-pointer ${isCurrent
                           ? "bg-[#e8f0fe] dark:bg-[#004a77] text-blue-900 dark:text-[#c2e7ff]"
                           : "hover:bg-black/5 dark:hover:bg-white/5 text-neutral-800 dark:text-neutral-200"
-                      }`}
+                        }`}
                     >
                       <div className="flex items-center justify-between w-full">
                         <span className="text-sm font-medium">{model.name}</span>
                         {model.badge && (
                           <span
-                            className={`text-[10px] px-2 py-0.5 rounded-full font-medium ${
-                              isCurrent
+                            className={`text-[10px] px-2 py-0.5 rounded-full font-medium ${isCurrent
                                 ? "bg-blue-600 text-white"
                                 : "bg-neutral-200 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-400"
-                            }`}
+                              }`}
                           >
                             {model.badge}
                           </span>
@@ -403,6 +456,7 @@ export default function Navbar({
                     onClick={() => {
                       if (typeof window !== "undefined") {
                         localStorage.clear();
+                        document.cookie = "user_session=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT";
                         window.dispatchEvent(new Event("userchange"));
                         router.push("/login");
                       }

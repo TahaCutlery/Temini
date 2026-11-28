@@ -1,8 +1,10 @@
 import { NextResponse } from "next/server";
+import { cookies } from "next/headers";
 import connectDB from "@/lib/mongodb";
 import User from "@/models/user.model";
 import Chat from "@/models/chats.model";
 import mongoose from "mongoose";
+import bcrypt from "bcrypt";
 
 // GET /api/user/[id] - Fetch user profile
 export async function GET(
@@ -16,6 +18,32 @@ export async function GET(
       return NextResponse.json(
         { error: "Invalid user ID." },
         { status: 400 }
+      );
+    }
+
+    // Security Authorization Check: Verify caller session matches target user
+    const cookieStore = await cookies();
+    const sessionCookie = cookieStore.get("user_session")?.value;
+    let sessionUser: { id?: string; role?: string } | null = null;
+    if (sessionCookie) {
+      try {
+        sessionUser = JSON.parse(decodeURIComponent(sessionCookie));
+      } catch {
+        sessionUser = null;
+      }
+    }
+
+    if (!sessionUser?.id) {
+      return NextResponse.json(
+        { error: "Authentication required. Please sign in." },
+        { status: 401 }
+      );
+    }
+
+    if (sessionUser.id !== id && sessionUser.role !== "admin") {
+      return NextResponse.json(
+        { error: "Access denied. You can only view your own profile." },
+        { status: 403 }
       );
     }
 
@@ -65,6 +93,32 @@ export async function PUT(
       return NextResponse.json(
         { error: "Invalid user ID." },
         { status: 400 }
+      );
+    }
+
+    // Security Authorization Check: Verify caller session matches target user
+    const cookieStore = await cookies();
+    const sessionCookie = cookieStore.get("user_session")?.value;
+    let sessionUser: { id?: string; role?: string } | null = null;
+    if (sessionCookie) {
+      try {
+        sessionUser = JSON.parse(decodeURIComponent(sessionCookie));
+      } catch {
+        sessionUser = null;
+      }
+    }
+
+    if (!sessionUser?.id) {
+      return NextResponse.json(
+        { error: "Authentication required. Please sign in." },
+        { status: 401 }
+      );
+    }
+
+    if (sessionUser.id !== id && sessionUser.role !== "admin") {
+      return NextResponse.json(
+        { error: "Access denied. You can only update your own profile." },
+        { status: 403 }
       );
     }
 
@@ -121,7 +175,19 @@ export async function PUT(
         );
       }
 
-      if (user.password !== currentPassword) {
+      let isCurrentMatch = false;
+      try {
+        isCurrentMatch = await bcrypt.compare(currentPassword, user.password);
+      } catch {
+        isCurrentMatch = false;
+      }
+
+      // Fallback for legacy plain-text password
+      if (!isCurrentMatch && user.password === currentPassword) {
+        isCurrentMatch = true;
+      }
+
+      if (!isCurrentMatch) {
         return NextResponse.json(
           { error: "Current password is incorrect." },
           { status: 400 }
@@ -147,13 +213,24 @@ export async function PUT(
       role: user.role,
     };
 
-    return NextResponse.json(
+    const response = NextResponse.json(
       {
         message: "Profile updated successfully!",
         user: safeUser,
       },
       { status: 200 }
     );
+
+    // Keep session cookie updated
+    response.cookies.set("user_session", JSON.stringify(safeUser), {
+      httpOnly: false,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      path: "/",
+      maxAge: 60 * 60 * 24 * 7,
+    });
+
+    return response;
   } catch (error) {
     console.error("PUT /api/user/[id] Error:", error);
     return NextResponse.json(

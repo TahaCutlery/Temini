@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import connectDB from "@/lib/mongodb";
 import User from "@/models/user.model";
+import bcrypt from "bcrypt";
 
 export async function POST(req: Request) {
   try {
@@ -35,8 +36,22 @@ export async function POST(req: Request) {
       );
     }
 
-    // Check password match
-    if (user.password !== password) {
+    // Check password match with bcrypt, supporting legacy accounts and auto-upgrading them
+    let isMatch = false;
+    try {
+      isMatch = await bcrypt.compare(password, user.password);
+    } catch {
+      isMatch = false;
+    }
+
+    // Seamless migration for legacy accounts created with plain-text passwords
+    if (!isMatch && user.password === password) {
+      isMatch = true;
+      user.password = password; // triggers pre('save') bcrypt hash
+      await user.save();
+    }
+
+    if (!isMatch) {
       return NextResponse.json(
         { error: "Invalid email or password." },
         { status: 401 }

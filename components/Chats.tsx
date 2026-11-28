@@ -2,8 +2,10 @@
 
 import React, { useEffect, useRef } from "react";
 import Image from "next/image";
+import SvgIcon from "./SvgIcon";
 import GeminiTypingMessage from "./GeminiTypingMessage";
 import ChatSuggestions from "./ChatSuggestions";
+import { getModelDisplayName } from "./Navbar";
 
 export interface Message {
   id?: string;
@@ -12,6 +14,7 @@ export interface Message {
   timestamp?: Date | string;
   imageUrl?: string;
   isTyping?: boolean;
+  modelName?: string;
 }
 
 export interface ChatsProps {
@@ -75,6 +78,23 @@ export default function Chats({
                     : "items-start w-full min-w-0"
                 }`}
               >
+                {/* AI Model Header Badge */}
+                {!isUser && (
+                  <div className="flex items-center gap-2 mb-1.5 select-none">
+                    <span className="text-xs font-semibold tracking-tight text-neutral-800 dark:text-neutral-200">
+                      Temini
+                    </span>
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20 shadow-2xs">
+                      <SvgIcon
+                        src="/sparkle.svg"
+                        className="w-2.5 h-2.5"
+                        color="bg-blue-600 dark:bg-blue-400"
+                      />
+                      <span>{getModelDisplayName(message.modelName)}</span>
+                    </span>
+                  </div>
+                )}
+
                 {/* User Message Bubble */}
                 {isUser ? (
                   <div className="rounded-3xl px-5 py-3 bg-[#f0f4f9] dark:bg-[#282a2c] text-[#1f1f1f] dark:text-[#e3e3e3] text-sm sm:text-base leading-relaxed wrap-break-word shadow-2xs">

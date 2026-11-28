@@ -156,7 +156,7 @@ export default function InputField({
       />
 
       {/* Main Input Capsule */}
-      <div className="relative flex flex-col w-full rounded-[28px] dark:bg-[#1e1f20] hover:bg-[#e9eef6] dark:hover:bg-[#282a2c] focus-within:bg-white dark:focus-within:bg-[#1e1f20] focus-within:ring-1 focus-within:ring-black/10 dark:focus-within:ring-white/15 border border-black/5 dark:border-white/5 shadow-xs transition-all duration-200">
+      <div className="relative flex flex-col w-full rounded-[28px] bg-[#f0f4f9] dark:bg-[#1e1f20] hover:bg-[#e9eef6] dark:hover:bg-[#282a2c] focus-within:bg-white dark:focus-within:bg-[#1e1f20] focus-within:ring-1 focus-within:ring-black/10 dark:focus-within:ring-white/15 border border-black/5 dark:border-white/5 shadow-xs transition-all duration-200">
         {/* Image Attachment Preview */}
         {imagePreview && (
           <div className="relative inline-block m-3 mb-0 w-fit">

@@ -6,7 +6,7 @@ import User from "@/models/user.model";
 import mongoose from "mongoose";
 
 const api_key = process.env.GEMINI_API_KEY;
-const ai = new GoogleGenAI({ apiKey: api_key });
+const ai = new GoogleGenAI({ apiKey: api_key, apiVersion: "v1beta" });
 
 if (!api_key) {
   console.log("No GEMINI_API_KEY detected in environment");
@@ -14,48 +14,117 @@ if (!api_key) {
 
 export async function POST(req: Request) {
   try {
-    const { prompt, userId, chatId } = await req.json();
+    const { prompt, image, mimeType, model, userId, chatId } = await req.json();
 
-    if (!prompt || typeof prompt !== "string" || !prompt.trim()) {
+    const hasPrompt = Boolean(prompt && typeof prompt === "string" && prompt.trim());
+    const hasImage = Boolean(image && typeof image === "string" && image.trim());
+
+    if (!hasPrompt && !hasImage) {
       return NextResponse.json(
-        { error: "Prompt is required." },
+        { error: "A prompt or image is required." },
         { status: 400 }
       );
     }
 
-    const trimmedPrompt = prompt.trim();
-    let reply = "";
+    const trimmedPrompt = hasPrompt
+      ? (prompt as string).trim()
+      : (hasImage ? "Describe or analyze this image." : "");
 
-    // Generate AI response
+    // Prepare multimodal input for Gemini if an image is attached
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    let input: any = trimmedPrompt;
+
+    if (hasImage) {
+      // Strip base64 prefix if present (e.g. "data:image/png;base64,...")
+      const base64Data = image.includes(",") ? image.split(",")[1] : image;
+      input = [
+        {
+          type: "text",
+          text: trimmedPrompt || "Describe or analyze this image.",
+        },
+        {
+          type: "image",
+          data: base64Data,
+          mime_type: (mimeType as string) || "image/jpeg",
+        },
+      ];
+    }
+
+    let reply = "";
+    let actualModel = model || "gemini-3.8-flash";
+
+    // Generate AI response with Gemini
     try {
       const response = await ai.interactions.create({
-        model: "gemini-4-hydrogen",
-        input: trimmedPrompt,
+        model: actualModel,
+        input,
       });
 
       reply =
         response.output_text ||
         "I'm sorry, no text was returned by the model.";
     } catch (aiError: unknown) {
-      console.error("Gemini Interaction Error:", aiError);
-      const errMsg = (aiError as Error)?.message || "Service unavailable";
-      reply = `I processed your request, but Gemini API encountered an issue: ${errMsg}`;
+      console.error("Gemini Interaction Error with model", actualModel, aiError);
+      const isRateOrModelError =
+        (aiError as Error)?.message?.includes("429") ||
+        (aiError as Error)?.message?.includes("404") ||
+        (aiError as Error)?.message?.includes("limit: 0");
+
+      if (isRateOrModelError && actualModel !== "gemini-3.8-flash") {
+        try {
+          const fallbackModel = "gemini-3.8-flash";
+          const fallbackRes = await ai.interactions.create({
+            model: fallbackModel,
+            input,
+          });
+          reply =
+            fallbackRes.output_text ||
+            "I'm sorry, no text was returned by the model.";
+          actualModel = fallbackModel;
+        } catch (fallbackErr) {
+          const errMsg =
+            (fallbackErr as Error)?.message ||
+            (aiError as Error)?.message ||
+            "Service unavailable";
+          reply = `I processed your request, but Gemini API encountered an issue: ${errMsg}`;
+        }
+      } else {
+        const errMsg = (aiError as Error)?.message || "Service unavailable";
+        reply = `I processed your request, but Gemini API encountered an issue: ${errMsg}`;
+      }
     }
+
+    // Format full data URL for persisting and previewing
+    const imagePreviewUrl = hasImage
+      ? (image.startsWith("data:")
+          ? image
+          : `data:${mimeType || "image/jpeg"};base64,${image}`)
+      : undefined;
 
     // If a userId is provided, persist the chat in MongoDB linked to user_id
     if (userId && mongoose.Types.ObjectId.isValid(userId)) {
       try {
         await connectDB();
 
-        const userMessage = {
+        const userMessage: {
+          role: string;
+          content: string;
+          imageUrl?: string;
+          timestamp: Date;
+        } = {
           role: "user",
           content: trimmedPrompt,
           timestamp: new Date(),
         };
 
+        if (imagePreviewUrl) {
+          userMessage.imageUrl = imagePreviewUrl;
+        }
+
         const aiMessage = {
           role: "AI",
           content: reply,
+          modelName: actualModel,
           timestamp: new Date(),
         };
 
@@ -73,6 +142,7 @@ export async function POST(req: Request) {
 
             return NextResponse.json({
               reply,
+              model: actualModel,
               chatId: existingChat._id.toString(),
               title: existingChat.title,
             });
@@ -83,7 +153,7 @@ export async function POST(req: Request) {
         const chatTitle =
           trimmedPrompt.length > 35
             ? trimmedPrompt.slice(0, 35).trim() + "..."
-            : trimmedPrompt;
+            : (trimmedPrompt || "Image Analysis");
 
         const newChat = await Chat.create({
           user_id: userId,
@@ -99,6 +169,7 @@ export async function POST(req: Request) {
 
         return NextResponse.json({
           reply,
+          model: actualModel,
           chatId: newChat._id.toString(),
           title: newChat.title,
         });
@@ -108,10 +179,11 @@ export async function POST(req: Request) {
         const fallbackTitle =
           trimmedPrompt.length > 35
             ? trimmedPrompt.slice(0, 35).trim() + "..."
-            : trimmedPrompt;
+            : (trimmedPrompt || "Image Analysis");
 
         return NextResponse.json({
           reply,
+          model: actualModel,
           chatId: fallbackChatId,
           title: fallbackTitle,
           warning: "Message delivered, but chat history could not be saved to database.",
@@ -124,10 +196,11 @@ export async function POST(req: Request) {
     const guestTitle =
       trimmedPrompt.length > 35
         ? trimmedPrompt.slice(0, 35).trim() + "..."
-        : trimmedPrompt;
+        : (trimmedPrompt || "Image Analysis");
 
     return NextResponse.json({
       reply,
+      model: actualModel,
       chatId: guestChatId,
       title: guestTitle,
     });

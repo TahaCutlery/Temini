@@ -6,6 +6,15 @@ import Chats, { Message } from "./Chats";
 import InputField from "./InputField";
 import { Context } from "./Context";
 
+// Helper to convert a File to a base64 Data URL string
+const fileToBase64 = (file: File): Promise<string> =>
+  new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.readAsDataURL(file);
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = (err) => reject(err);
+  });
+
 export interface ChatWindowProps {
   onToggleSidebar?: () => void;
   userName?: string;
@@ -42,7 +51,7 @@ export default function ChatWindow({
   const [localMessages, setLocalMessages] = useState<Message[]>(initialMessages);
   const [localLoading, setLocalLoading] = useState(false);
   const [localPrompt, setLocalPrompt] = useState("");
-  const [currentModel, setCurrentModel] = useState("gemini-2.5-flash");
+  const [currentModel, setCurrentModel] = useState("gemini-3.8-flash");
 
   const messages: Message[] = context?.messages ?? localMessages;
   const setMessages = context?.setMessages ?? setLocalMessages;
@@ -64,9 +73,13 @@ export default function ChatWindow({
     const trimmed = promptText.trim();
     if (!trimmed && !attachedFile) return;
 
-    let imageUrl: string | undefined;
+    let imageBase64: string | undefined;
     if (attachedFile) {
-      imageUrl = URL.createObjectURL(attachedFile);
+      try {
+        imageBase64 = await fileToBase64(attachedFile);
+      } catch (err) {
+        console.error("Failed to read image attachment:", err);
+      }
     }
 
     const newUserMessage: Message = {
@@ -74,7 +87,7 @@ export default function ChatWindow({
       role: "user",
       content: trimmed,
       timestamp: new Date(),
-      imageUrl,
+      imageUrl: imageBase64 || (attachedFile ? URL.createObjectURL(attachedFile) : undefined),
     };
 
     // Append user message immediately
@@ -92,6 +105,9 @@ export default function ChatWindow({
         },
         body: JSON.stringify({
           prompt: trimmed,
+          image: imageBase64,
+          mimeType: attachedFile?.type,
+          model: currentModel,
           userId: currentUserId,
           chatId: currentChatId,
         }),
@@ -107,6 +123,7 @@ export default function ChatWindow({
         id: (Date.now() + 1).toString(),
         role: "AI",
         content: aiReply,
+        modelName: data.model || currentModel,
         timestamp: new Date(),
         isTyping: true,
       };
@@ -135,6 +152,7 @@ export default function ChatWindow({
         role: "AI",
         content:
           "Unable to connect to Temini services. Please check your network connection or API key.",
+        modelName: currentModel,
         timestamp: new Date(),
         isTyping: true,
       };
@@ -144,12 +162,87 @@ export default function ChatWindow({
     }
   };
 
-  // Handle regenerating the latest AI response
-  const handleRegenerate = () => {
-    // Find the last user message
-    const lastUserMsg = [...messages].reverse().find((m) => m.role === "user");
-    if (lastUserMsg) {
-      handleSendPrompt(lastUserMsg.content);
+  // Handle regenerating the latest AI response without duplicating the user message
+  const handleRegenerate = async () => {
+    let lastUserIdx = -1;
+    for (let i = messages.length - 1; i >= 0; i--) {
+      if (messages[i].role === "user") {
+        lastUserIdx = i;
+        break;
+      }
+    }
+    if (lastUserIdx === -1) return;
+
+    const lastUserMsg = messages[lastUserIdx];
+    const historyUpToUser = messages.slice(0, lastUserIdx + 1);
+    setMessages(historyUpToUser);
+    setIsLoading(true);
+
+    try {
+      const currentUserId = context?.userId ?? userId;
+      const currentChatId = context?.activeChatId ?? activeChatId;
+
+      const response = await fetch("/api/response", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          prompt: lastUserMsg.content,
+          image: lastUserMsg.imageUrl,
+          model: currentModel,
+          userId: currentUserId,
+          chatId: currentChatId,
+        }),
+      });
+
+      const data = await response.json();
+
+      const aiReply =
+        data.reply ||
+        (data.error ? `Error: ${data.error}` : "I'm sorry, no response was received.");
+
+      const newAiMessage: Message = {
+        id: (Date.now() + 1).toString(),
+        role: "AI",
+        content: aiReply,
+        modelName: data.model || currentModel,
+        timestamp: new Date(),
+        isTyping: true,
+      };
+
+      const updatedMessages = [...historyUpToUser, newAiMessage];
+      setMessages(updatedMessages);
+
+      const resolvedChatId =
+        data.chatId || currentChatId || `chat_${Date.now()}`;
+      const resolvedTitle =
+        data.title ||
+        (lastUserMsg.content.length > 32
+          ? lastUserMsg.content.slice(0, 32) + "..."
+          : lastUserMsg.content);
+
+      const notifyChatCreated = context?.onChatCreated ?? onChatCreated;
+      if (notifyChatCreated) {
+        notifyChatCreated({
+          id: resolvedChatId,
+          title: resolvedTitle,
+          messages: updatedMessages,
+        });
+      }
+    } catch {
+      const errorMessage: Message = {
+        id: (Date.now() + 1).toString(),
+        role: "AI",
+        content:
+          "Unable to connect to Temini services. Please check your network connection or API key.",
+        modelName: currentModel,
+        timestamp: new Date(),
+        isTyping: true,
+      };
+      setMessages((prev: Message[]) => [...prev, errorMessage]);
+    } finally {
+      setIsLoading(false);
     }
   };
 

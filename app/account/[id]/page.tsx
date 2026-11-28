@@ -226,6 +226,7 @@ function AccountProfileContent() {
   const handleSignOut = () => {
     if (typeof window !== "undefined") {
       localStorage.clear();
+      document.cookie = "user_session=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT;";
       window.dispatchEvent(new Event("userchange"));
       router.push("/login");
     }
